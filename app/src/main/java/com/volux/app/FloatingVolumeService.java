@@ -81,11 +81,12 @@ public class FloatingVolumeService extends Service {
     @Override public void onDestroy(){hide();if(bubble!=null){try{wm.removeView(bubble);}catch(Exception ignored){}}super.onDestroy();}
     @Override public IBinder onBind(Intent i){return null;}
 
+    private interface BarListener { void change(int value); }
     private class VerticalBar extends View {
-        interface Listener{void change(int value);} boolean brightness;int max=100,progress=50;Paint paint=new Paint(3);Listener listener;
+        boolean brightness;int max=100,progress=50;Paint paint=new Paint(3);BarListener listener;
         VerticalBar(Context c){super(c);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
         void setMax(int m){max=Math.max(1,m);invalidate();}void setProgress(int p){progress=Math.max(0,Math.min(max,p));invalidate();}int getProgress(){return progress;}
-        void setOnProgressChanged(Listener l){listener=l;}
+        void setOnProgressChanged(BarListener l){listener=l;}
         protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),cx=w/2,top=dp(2),bottom=h-dp(2),rad=w/2;
             paint.setColor(0xff41454d);c.drawRoundRect(0,top,w,bottom,rad,rad,paint);
             float fill=(bottom-top)*progress/max;paint.setColor(brightness?0xff777d87:Color.WHITE);

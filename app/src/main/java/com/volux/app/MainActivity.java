@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
         logo.setText("VOLUX"); logo.setTextColor(Color.WHITE); logo.setTextSize(30);
         logo.setTypeface(null,1); root.addView(logo);
         TextView sub = new TextView(this);
-        sub.setText("Kontrol layar dan suara dalam satu sentuhan.");
+        sub.setText("Atur volume Media, Dering, Notifikasi, Alarm, dan Sistem dari layar mana pun.");
         sub.setTextColor(0xff9ca6b4); sub.setTextSize(13);
         sub.setPadding(0,dp(4),0,dp(24)); root.addView(sub);
 
@@ -57,15 +57,6 @@ public class MainActivity extends Activity {
             public void onProgressChanged(SeekBar s,int v,boolean u){ sizeVal.setText((40+v)+" dp"); prefs.edit().putInt("size",v).apply(); }
             public void onStartTrackingTouch(SeekBar s){}
             public void onStopTrackingTouch(SeekBar s){ notifyService(); }
-        });
-
-        TextView brightness = heading("IZIN KECERAHAN"); LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2); bp.topMargin=dp(24); root.addView(brightness,bp);
-        root.addView(body("Agar slider kiri bisa mengatur kecerahan layar, izinkan VOLUX mengubah pengaturan sistem."));
-        Button permission = button("IZINKAN PENGATURAN KECERAHAN");
-        root.addView(permission); permission.setOnClickListener(v->{
-            if(Build.VERSION.SDK_INT>=23 && !Settings.System.canWrite(this)){
-                startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:"+getPackageName())));
-            } else Toast.makeText(this,"Izin kecerahan sudah aktif",Toast.LENGTH_SHORT).show();
         });
 
         TextView floating = heading("KONTROL MELAYANG"); LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2); fp.topMargin=dp(24); root.addView(floating,fp);

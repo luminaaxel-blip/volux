@@ -6,91 +6,300 @@ import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.os.*;
-import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
 
 public class FloatingVolumeService extends Service {
-    private WindowManager wm; private AudioManager audio;
-    private View bubble,panel; private WindowManager.LayoutParams bubbleLp,panelLp;
-    private boolean opened=false; private int selected=AudioManager.STREAM_MUSIC;
-    private final int[] streams={AudioManager.STREAM_MUSIC,AudioManager.STREAM_RING,AudioManager.STREAM_NOTIFICATION,AudioManager.STREAM_ALARM,AudioManager.STREAM_SYSTEM};
-    private final String[] names={"Media","Dering","Notifikasi","Alarm","Sistem"};
-    private final int[] icons={0x266b,0x266a,0x25c6,0x25f7,0x2699};
-    private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
-    @Override public void onCreate(){super.onCreate(); wm=(WindowManager)getSystemService(WINDOW_SERVICE); audio=(AudioManager)getSystemService(AUDIO_SERVICE); startForeground(9,notification()); showBubble();}
-    private Notification notification(){
-        String ch="volux_float";
-        if(Build.VERSION.SDK_INT>=26){NotificationChannel c=new NotificationChannel(ch,"VOLUX",NotificationManager.IMPORTANCE_LOW); ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(c);}
-        Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,ch):new Notification.Builder(this);
-        return b.setSmallIcon(android.R.drawable.ic_lock_silent_mode_off).setContentTitle("VOLUX aktif").setContentText("Kontrol melayang berjalan").setOngoing(true).build();
+    private WindowManager wm;
+    private AudioManager audio;
+    private View bubble, panel;
+    private WindowManager.LayoutParams bubbleLp, panelLp;
+    private boolean opened = false;
+    private int selected = AudioManager.STREAM_MUSIC;
+    private VerticalBar volumeBar;
+    private TextView valueText, titleText;
+    private final int[] streams = {AudioManager.STREAM_MUSIC, AudioManager.STREAM_RING,
+            AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_ALARM, AudioManager.STREAM_SYSTEM};
+    private final String[] names = {"Media", "Dering", "Notifikasi", "Alarm", "Sistem"};
+
+    private int dp(float n) {
+        return (int)(n * getResources().getDisplayMetrics().density + .5f);
     }
-    private int winType(){return Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE;}
-    private void showBubble(){
-        android.content.SharedPreferences p=getSharedPreferences("volux",MODE_PRIVATE);
-        int size=40+p.getInt("size",8), alpha=p.getInt("opacity",18);
-        TextView b=new TextView(this); b.setText("·"); b.setTextSize(25); b.setGravity(Gravity.CENTER); b.setTextColor(Color.argb(Math.max(12,alpha*255/100),255,255,255));
-        GradientDrawable bg=new GradientDrawable(); bg.setShape(GradientDrawable.OVAL); bg.setColor(Color.argb(alpha*110/100,180,190,205)); bg.setStroke(dp(1),Color.argb(alpha*180/100,255,255,255)); b.setBackground(bg);
-        bubble=b;
-        bubbleLp=new WindowManager.LayoutParams(dp(size),dp(size),winType(),WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
-        bubbleLp.gravity=Gravity.TOP|Gravity.LEFT; bubbleLp.x=p.getInt("x",dp(120)); bubbleLp.y=p.getInt("y",dp(260));
-        b.setOnTouchListener(new View.OnTouchListener(){float sx,sy;int ox,oy;boolean moved;
-            public boolean onTouch(View v,MotionEvent e){
-                if(e.getAction()==0){sx=e.getRawX();sy=e.getRawY();ox=bubbleLp.x;oy=bubbleLp.y;moved=false;return true;}
-                if(e.getAction()==2){int dx=(int)(e.getRawX()-sx),dy=(int)(e.getRawY()-sy);if(Math.abs(dx)+Math.abs(dy)>dp(4))moved=true;
-                    int sw=getResources().getDisplayMetrics().widthPixels,sh=getResources().getDisplayMetrics().heightPixels;
-                    bubbleLp.x=Math.max(0,Math.min(sw-dp(size),ox+dx));bubbleLp.y=Math.max(0,Math.min(sh-dp(size),oy+dy));
-                    try{wm.updateViewLayout(bubble,bubbleLp);}catch(Exception ignored){} return true;}
-                if(e.getAction()==1){if(moved)getSharedPreferences("volux",MODE_PRIVATE).edit().putInt("x",bubbleLp.x).putInt("y",bubbleLp.y).apply();else toggle();return true;}return true;
-            }});
-        wm.addView(b,bubbleLp);
+
+    @Override public void onCreate() {
+        super.onCreate();
+        wm = (WindowManager)getSystemService(WINDOW_SERVICE);
+        audio = (AudioManager)getSystemService(AUDIO_SERVICE);
+        startForeground(9, makeNotification());
+        showBubble();
     }
-    private void toggle(){if(opened)hide();else showPanel();}
-    private void showPanel(){
-        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setGravity(Gravity.CENTER);root.setPadding(dp(14),dp(14),dp(14),dp(12));
-        GradientDrawable bg=new GradientDrawable();bg.setColor(Color.argb(245,25,28,35));bg.setCornerRadius(dp(24));bg.setStroke(dp(1),Color.argb(70,255,255,255));root.setBackground(bg);root.setElevation(dp(14));
-        TextView title=new TextView(this);title.setText(names[indexOf(selected)]);title.setTextColor(0xffaeb8c6);title.setTextSize(12);title.setGravity(Gravity.CENTER);
-        root.addView(title,new LinearLayout.LayoutParams(-1,dp(24)));
-        LinearLayout sliders=new LinearLayout(this);sliders.setGravity(Gravity.CENTER);sliders.setOrientation(LinearLayout.HORIZONTAL);root.addView(sliders,new LinearLayout.LayoutParams(dp(100),dp(172)));
-        sliders.addView(makeVolumeSlider(),new LinearLayout.LayoutParams(dp(76),dp(168)));
-        LinearLayout selector=new LinearLayout(this);selector.setGravity(Gravity.CENTER);selector.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams selp=new LinearLayout.LayoutParams(-1,-2);selp.topMargin=dp(8);root.addView(selector,selp);
-        for(int i=0;i<names.length;i++){final int ix=i;TextView chip=new TextView(this);chip.setText(names[i]);chip.setTextSize(9);chip.setGravity(Gravity.CENTER);chip.setTextColor(i==indexOf(selected)?Color.WHITE:0xff929aa8);chip.setPadding(dp(4),dp(7),dp(4),dp(7));chip.setBackground(i==indexOf(selected)?pill(0xff3d4654):pill(Color.TRANSPARENT));selector.addView(chip,new LinearLayout.LayoutParams(0,dp(30),1));chip.setOnClickListener(v->{selected=streams[ix];hide();showPanel();});}
-        TextView close=new TextView(this);close.setText("×");close.setTextColor(0xff929aa8);close.setTextSize(18);close.setGravity(Gravity.CENTER);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(24));root.addView(close,cp);close.setOnClickListener(v->hide());
-        panel=root;panelLp=new WindowManager.LayoutParams(dp(160),WindowManager.LayoutParams.WRAP_CONTENT,winType(),WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
-        panelLp.gravity=Gravity.TOP|Gravity.LEFT;
-        int sw=getResources().getDisplayMetrics().widthPixels,sh=getResources().getDisplayMetrics().heightPixels;
-        panelLp.x=Math.max(0,Math.min(sw-dp(160),bubbleLp.x-dp(45)));
-        panelLp.y=Math.max(dp(8),bubbleLp.y-dp(235));
-        wm.addView(panel,panelLp);opened=true;
+
+    private Notification makeNotification() {
+        String channel = "volux_controls";
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel c = new NotificationChannel(channel, "VOLUX controls", NotificationManager.IMPORTANCE_LOW);
+            ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(c);
+        }
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, channel) : new Notification.Builder(this);
+        return b.setSmallIcon(android.R.drawable.ic_lock_silent_mode_off)
+                .setContentTitle("VOLUX aktif")
+                .setContentText("Kontrol volume melayang siap digunakan")
+                .setOngoing(true).build();
     }
-    private int indexOf(int s){for(int i=0;i<streams.length;i++)if(streams[i]==s)return i;return 0;}
-    private GradientDrawable pill(int c){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(20));return d;}
-    private View makeVolumeSlider(){
-        LinearLayout col=new LinearLayout(this);col.setGravity(Gravity.CENTER);col.setOrientation(LinearLayout.VERTICAL);
-        VerticalBar bar=new VerticalBar(this);bar.setMax(audio.getStreamMaxVolume(selected));bar.setProgress(audio.getStreamVolume(selected));
-        col.addView(bar,new LinearLayout.LayoutParams(dp(62),dp(142)));
-        TextView ico=new TextView(this);ico.setText("◖))");ico.setTextColor(Color.WHITE);ico.setTextSize(19);ico.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,dp(25));ip.topMargin=dp(2);col.addView(ico,ip);
-        bar.setOnProgressChanged(value->audio.setStreamVolume(selected,value,0));
-        return col;
+
+    private int windowType() {
+        return Build.VERSION.SDK_INT >= 26
+                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                : WindowManager.LayoutParams.TYPE_PHONE;
     }
-    private void hide(){if(panel!=null){try{wm.removeView(panel);}catch(Exception ignored){}panel=null;}opened=false;}
-    @Override public int onStartCommand(Intent i,int f,int id){if(bubble!=null){try{wm.removeView(bubble);}catch(Exception ignored){}bubble=null;showBubble();}return START_STICKY;}
-    @Override public void onDestroy(){hide();if(bubble!=null){try{wm.removeView(bubble);}catch(Exception ignored){}}super.onDestroy();}
-    @Override public IBinder onBind(Intent i){return null;}
+
+    private void showBubble() {
+        android.content.SharedPreferences prefs = getSharedPreferences("volux", MODE_PRIVATE);
+        int size = 40 + prefs.getInt("size", 8);
+        int opacity = prefs.getInt("opacity", 18);
+
+        TextView b = new TextView(this);
+        b.setText("V");
+        b.setTextSize(11);
+        b.setTypeface(null, 1);
+        b.setGravity(Gravity.CENTER);
+        b.setTextColor(Color.argb(Math.max(35, opacity * 255 / 100), 255, 255, 255));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.OVAL);
+        bg.setColor(Color.argb(Math.max(18, opacity * 150 / 100), 75, 87, 105));
+        bg.setStroke(dp(1), Color.argb(Math.max(25, opacity * 210 / 100), 225, 232, 242));
+        b.setBackground(bg);
+        bubble = b;
+
+        bubbleLp = new WindowManager.LayoutParams(dp(size), dp(size), windowType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        bubbleLp.gravity = Gravity.TOP | Gravity.LEFT;
+        bubbleLp.x = prefs.getInt("x", dp(120));
+        bubbleLp.y = prefs.getInt("y", dp(260));
+
+        b.setOnTouchListener(new View.OnTouchListener() {
+            float downX, downY;
+            int originX, originY;
+            boolean dragged;
+            public boolean onTouch(View v, MotionEvent e) {
+                if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                    downX = e.getRawX(); downY = e.getRawY();
+                    originX = bubbleLp.x; originY = bubbleLp.y; dragged = false;
+                    return true;
+                }
+                if (e.getAction() == MotionEvent.ACTION_MOVE) {
+                    int dx = (int)(e.getRawX() - downX), dy = (int)(e.getRawY() - downY);
+                    if (Math.abs(dx) + Math.abs(dy) > dp(5)) dragged = true;
+                    int sw = getResources().getDisplayMetrics().widthPixels;
+                    int sh = getResources().getDisplayMetrics().heightPixels;
+                    bubbleLp.x = Math.max(0, Math.min(sw - dp(size), originX + dx));
+                    bubbleLp.y = Math.max(0, Math.min(sh - dp(size), originY + dy));
+                    try { wm.updateViewLayout(bubble, bubbleLp); } catch (Exception ignored) {}
+                    return true;
+                }
+                if (e.getAction() == MotionEvent.ACTION_UP) {
+                    if (dragged) {
+                        getSharedPreferences("volux", MODE_PRIVATE).edit()
+                                .putInt("x", bubbleLp.x).putInt("y", bubbleLp.y).apply();
+                    } else togglePanel();
+                    return true;
+                }
+                return true;
+            }
+        });
+        wm.addView(b, bubbleLp);
+    }
+
+    private void togglePanel() {
+        if (opened) hidePanel(); else showPanel();
+    }
+
+    private GradientDrawable rounded(int color, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(radius));
+        return d;
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(value); t.setTextSize(size); t.setTextColor(color);
+        if (bold) t.setTypeface(null, 1);
+        t.setGravity(Gravity.CENTER);
+        return t;
+    }
+
+    private void showPanel() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(dp(16), dp(13), dp(16), dp(12));
+        root.setBackground(rounded(0xf21b2029, 25));
+        root.setElevation(dp(18));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        TextView brand = text("VOLUX", 11, 0xffaeb9c8, true);
+        brand.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+        header.addView(brand, new LinearLayout.LayoutParams(0, dp(25), 1));
+        TextView close = text("×", 23, 0xffaeb9c8, false);
+        header.addView(close, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        root.addView(header, new LinearLayout.LayoutParams(-1, dp(28)));
+        close.setOnClickListener(v -> hidePanel());
+
+        titleText = text(currentName(), 14, Color.WHITE, true);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-1, dp(24));
+        tp.topMargin = dp(3);
+        root.addView(titleText, tp);
+
+        valueText = text(currentVolume() + " / " + maxVolume(), 12, 0xff9da8b7, false);
+        LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-1, dp(21));
+        root.addView(valueText, vp);
+
+        volumeBar = new VerticalBar(this);
+        volumeBar.setMax(maxVolume());
+        volumeBar.setProgress(currentVolume());
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(dp(68), dp(142));
+        bp.topMargin = dp(9);
+        root.addView(volumeBar, bp);
+        volumeBar.setOnProgressChanged(value -> {
+            try {
+                audio.setStreamVolume(selected, value, AudioManager.FLAG_SHOW_UI);
+                int actual = audio.getStreamVolume(selected);
+                volumeBar.setProgress(actual);
+                valueText.setText(actual + " / " + maxVolume());
+            } catch (Exception ex) {
+                Toast.makeText(this, "Volume tidak bisa diubah oleh sistem.", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        TextView mute = text("MUTE", 10, 0xffd5dce6, true);
+        mute.setBackground(rounded(0xff303946, 18));
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(dp(76), dp(29));
+        mp.topMargin = dp(8);
+        root.addView(mute, mp);
+        mute.setOnClickListener(v -> {
+            try {
+                audio.setStreamVolume(selected, 0, AudioManager.FLAG_SHOW_UI);
+                refreshVolumeDisplay();
+            } catch (Exception ignored) {}
+        });
+
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout choices = new LinearLayout(this);
+        choices.setOrientation(LinearLayout.HORIZONTAL);
+        choices.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < names.length; i++) {
+            final int index = i;
+            TextView chip = text(names[i], 10, i == indexOf(selected) ? Color.WHITE : 0xff9ca7b6, i == indexOf(selected));
+            chip.setPadding(dp(11), 0, dp(11), 0);
+            chip.setBackground(rounded(i == indexOf(selected) ? 0xff465366 : 0xff282f39, 18));
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, dp(32));
+            cp.setMargins(dp(3), 0, dp(3), 0);
+            choices.addView(chip, cp);
+            chip.setOnClickListener(v -> {
+                selected = streams[index];
+                hidePanel();
+                showPanel();
+            });
+        }
+        scroll.addView(choices);
+        LinearLayout.LayoutParams scp = new LinearLayout.LayoutParams(-1, dp(36));
+        scp.topMargin = dp(12);
+        root.addView(scroll, scp);
+
+        panel = root;
+        panelLp = new WindowManager.LayoutParams(dp(224), WindowManager.LayoutParams.WRAP_CONTENT,
+                windowType(), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
+        panelLp.gravity = Gravity.TOP | Gravity.LEFT;
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        panelLp.x = Math.max(0, Math.min(sw - dp(224), bubbleLp.x + dp(20) - dp(112)));
+        panelLp.y = Math.max(dp(8), bubbleLp.y - dp(365));
+        wm.addView(panel, panelLp);
+        opened = true;
+    }
+
+    private String currentName() { return names[indexOf(selected)]; }
+    private int maxVolume() { return Math.max(1, audio.getStreamMaxVolume(selected)); }
+    private int currentVolume() { return audio.getStreamVolume(selected); }
+
+    private void refreshVolumeDisplay() {
+        if (volumeBar != null) volumeBar.setProgress(currentVolume());
+        if (valueText != null) valueText.setText(currentVolume() + " / " + maxVolume());
+    }
+
+    private int indexOf(int stream) {
+        for (int i = 0; i < streams.length; i++) if (streams[i] == stream) return i;
+        return 0;
+    }
+
+    private void hidePanel() {
+        if (panel != null) {
+            try { wm.removeView(panel); } catch (Exception ignored) {}
+            panel = null;
+        }
+        volumeBar = null; valueText = null; titleText = null;
+        opened = false;
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        if (bubble != null) {
+            try { wm.removeView(bubble); } catch (Exception ignored) {}
+            bubble = null;
+            showBubble();
+        }
+        return START_STICKY;
+    }
+
+    @Override public void onDestroy() {
+        hidePanel();
+        if (bubble != null) { try { wm.removeView(bubble); } catch (Exception ignored) {} }
+        super.onDestroy();
+    }
+
+    @Override public IBinder onBind(Intent intent) { return null; }
 
     private interface BarListener { void change(int value); }
+
     private class VerticalBar extends View {
-        int max=100,progress=50;Paint paint=new Paint(3);BarListener listener;
-        VerticalBar(Context c){super(c);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
-        void setMax(int m){max=Math.max(1,m);invalidate();}void setProgress(int p){progress=Math.max(0,Math.min(max,p));invalidate();}int getProgress(){return progress;}
-        void setOnProgressChanged(BarListener l){listener=l;}
-        protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),cx=w/2,top=dp(2),bottom=h-dp(2),rad=w/2;
-            paint.setColor(0xff41454d);c.drawRoundRect(0,top,w,bottom,rad,rad,paint);
-            float fill=(bottom-top)*progress/max;paint.setColor(Color.WHITE);
-            c.save();c.clipRect(0,bottom-fill,w,bottom);c.drawRoundRect(0,top,w,bottom,rad,rad,paint);c.restore();
+        private int max = 100, progress = 50;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private BarListener listener;
+        VerticalBar(Context context) { super(context); setClickable(true); }
+        void setMax(int value) { max = Math.max(1, value); invalidate(); }
+        void setProgress(int value) { progress = Math.max(0, Math.min(max, value)); invalidate(); }
+        void setOnProgressChanged(BarListener callback) { listener = callback; }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            float inset = dp(3), top = inset, bottom = h - inset;
+            paint.setColor(0xff343c48);
+            canvas.drawRoundRect(inset, top, w - inset, bottom, w / 2, w / 2, paint);
+            float fill = (bottom - top) * progress / (float)max;
+            paint.setColor(Color.WHITE);
+            canvas.save();
+            canvas.clipRect(0, bottom - fill, w, bottom);
+            canvas.drawRoundRect(inset, top, w - inset, bottom, w / 2, w / 2, paint);
+            canvas.restore();
         }
-        public boolean onTouchEvent(MotionEvent e){if(e.getAction()==0||e.getAction()==2){float ratio=1-Math.max(0,Math.min(1,e.getY()/getHeight()));progress=Math.round(ratio*max);invalidate();if(listener!=null)listener.change(progress);return true;}return true;}
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (event.getAction() == MotionEvent.ACTION_DOWN ||
+                    event.getAction() == MotionEvent.ACTION_MOVE ||
+                    event.getAction() == MotionEvent.ACTION_UP) {
+                float ratio = 1f - Math.max(0f, Math.min(1f, event.getY() / Math.max(1, getHeight())));
+                progress = Math.round(ratio * max);
+                invalidate();
+                if (listener != null) listener.change(progress);
+                return true;
+            }
+            return true;
+        }
     }
 }

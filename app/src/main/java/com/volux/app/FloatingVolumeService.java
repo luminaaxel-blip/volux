@@ -49,31 +49,30 @@ public class FloatingVolumeService extends Service {
     private void showPanel(){
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setGravity(Gravity.CENTER);root.setPadding(dp(14),dp(14),dp(14),dp(12));
         GradientDrawable bg=new GradientDrawable();bg.setColor(Color.argb(245,25,28,35));bg.setCornerRadius(dp(24));bg.setStroke(dp(1),Color.argb(70,255,255,255));root.setBackground(bg);root.setElevation(dp(14));
-        LinearLayout sliders=new LinearLayout(this);sliders.setGravity(Gravity.CENTER);sliders.setOrientation(LinearLayout.HORIZONTAL);root.addView(sliders,new LinearLayout.LayoutParams(dp(150),dp(190)));
-        sliders.addView(makeSlider(true),new LinearLayout.LayoutParams(dp(62),dp(184)));
-        View gap=new View(this);sliders.addView(gap,new LinearLayout.LayoutParams(dp(10),1));
-        sliders.addView(makeSlider(false),new LinearLayout.LayoutParams(dp(62),dp(184)));
+        TextView title=new TextView(this);title.setText(names[indexOf(selected)]);title.setTextColor(0xffaeb8c6);title.setTextSize(12);title.setGravity(Gravity.CENTER);
+        root.addView(title,new LinearLayout.LayoutParams(-1,dp(24)));
+        LinearLayout sliders=new LinearLayout(this);sliders.setGravity(Gravity.CENTER);sliders.setOrientation(LinearLayout.HORIZONTAL);root.addView(sliders,new LinearLayout.LayoutParams(dp(100),dp(172)));
+        sliders.addView(makeVolumeSlider(),new LinearLayout.LayoutParams(dp(76),dp(168)));
         LinearLayout selector=new LinearLayout(this);selector.setGravity(Gravity.CENTER);selector.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams selp=new LinearLayout.LayoutParams(-1,-2);selp.topMargin=dp(8);root.addView(selector,selp);
         for(int i=0;i<names.length;i++){final int ix=i;TextView chip=new TextView(this);chip.setText(names[i]);chip.setTextSize(9);chip.setGravity(Gravity.CENTER);chip.setTextColor(i==indexOf(selected)?Color.WHITE:0xff929aa8);chip.setPadding(dp(4),dp(7),dp(4),dp(7));chip.setBackground(i==indexOf(selected)?pill(0xff3d4654):pill(Color.TRANSPARENT));selector.addView(chip,new LinearLayout.LayoutParams(0,dp(30),1));chip.setOnClickListener(v->{selected=streams[ix];hide();showPanel();});}
         TextView close=new TextView(this);close.setText("×");close.setTextColor(0xff929aa8);close.setTextSize(18);close.setGravity(Gravity.CENTER);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,dp(24));root.addView(close,cp);close.setOnClickListener(v->hide());
-        panel=root;panelLp=new WindowManager.LayoutParams(dp(180),WindowManager.LayoutParams.WRAP_CONTENT,winType(),WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
+        panel=root;panelLp=new WindowManager.LayoutParams(dp(160),WindowManager.LayoutParams.WRAP_CONTENT,winType(),WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
         panelLp.gravity=Gravity.TOP|Gravity.LEFT;
         int sw=getResources().getDisplayMetrics().widthPixels,sh=getResources().getDisplayMetrics().heightPixels;
-        panelLp.x=Math.max(0,Math.min(sw-dp(180),bubbleLp.x-dp(65)));
+        panelLp.x=Math.max(0,Math.min(sw-dp(160),bubbleLp.x-dp(45)));
         panelLp.y=Math.max(dp(8),bubbleLp.y-dp(235));
         wm.addView(panel,panelLp);opened=true;
     }
     private int indexOf(int s){for(int i=0;i<streams.length;i++)if(streams[i]==s)return i;return 0;}
     private GradientDrawable pill(int c){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(20));return d;}
-    private View makeSlider(boolean brightness){
+    private View makeVolumeSlider(){
         LinearLayout col=new LinearLayout(this);col.setGravity(Gravity.CENTER);col.setOrientation(LinearLayout.VERTICAL);
-        VerticalBar bar=new VerticalBar(this);bar.brightness=brightness;bar.setMax(100);
-        if(brightness){int val=Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,128);bar.setProgress(Math.round(val*100f/255));}
-        else {int max=audio.getStreamMaxVolume(selected);bar.setMax(max);bar.setProgress(audio.getStreamVolume(selected));}
-        col.addView(bar,new LinearLayout.LayoutParams(dp(48),dp(148)));
-        TextView ico=new TextView(this);ico.setText(brightness?"☼":"◖))");ico.setTextColor(Color.WHITE);ico.setTextSize(18);ico.setGravity(Gravity.CENTER);LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,dp(28));ip.topMargin=dp(3);col.addView(ico,ip);
-        bar.setOnProgressChanged(value->{if(brightness){if(Settings.System.canWrite(this))Settings.System.putInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,Math.max(5,Math.min(255,value*255/100)));}else audio.setStreamVolume(selected,value,0);});
+        VerticalBar bar=new VerticalBar(this);bar.setMax(audio.getStreamMaxVolume(selected));bar.setProgress(audio.getStreamVolume(selected));
+        col.addView(bar,new LinearLayout.LayoutParams(dp(62),dp(142)));
+        TextView ico=new TextView(this);ico.setText("◖))");ico.setTextColor(Color.WHITE);ico.setTextSize(19);ico.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,dp(25));ip.topMargin=dp(2);col.addView(ico,ip);
+        bar.setOnProgressChanged(value->audio.setStreamVolume(selected,value,0));
         return col;
     }
     private void hide(){if(panel!=null){try{wm.removeView(panel);}catch(Exception ignored){}panel=null;}opened=false;}
@@ -83,13 +82,13 @@ public class FloatingVolumeService extends Service {
 
     private interface BarListener { void change(int value); }
     private class VerticalBar extends View {
-        boolean brightness;int max=100,progress=50;Paint paint=new Paint(3);BarListener listener;
+        int max=100,progress=50;Paint paint=new Paint(3);BarListener listener;
         VerticalBar(Context c){super(c);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
         void setMax(int m){max=Math.max(1,m);invalidate();}void setProgress(int p){progress=Math.max(0,Math.min(max,p));invalidate();}int getProgress(){return progress;}
         void setOnProgressChanged(BarListener l){listener=l;}
         protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),cx=w/2,top=dp(2),bottom=h-dp(2),rad=w/2;
             paint.setColor(0xff41454d);c.drawRoundRect(0,top,w,bottom,rad,rad,paint);
-            float fill=(bottom-top)*progress/max;paint.setColor(brightness?0xff777d87:Color.WHITE);
+            float fill=(bottom-top)*progress/max;paint.setColor(Color.WHITE);
             c.save();c.clipRect(0,bottom-fill,w,bottom);c.drawRoundRect(0,top,w,bottom,rad,rad,paint);c.restore();
         }
         public boolean onTouchEvent(MotionEvent e){if(e.getAction()==0||e.getAction()==2){float ratio=1-Math.max(0,Math.min(1,e.getY()/getHeight()));progress=Math.round(ratio*max);invalidate();if(listener!=null)listener.change(progress);return true;}return true;}

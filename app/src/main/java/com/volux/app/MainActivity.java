@@ -6,135 +6,86 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.media.AudioManager;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.SeekBar;
-import android.widget.TextView;
-import android.widget.Toast;
+import android.widget.*;
 
 public class MainActivity extends Activity {
-    private AudioManager audio;
-    private final int bg = Color.rgb(10, 13, 17);
-    private final int panel = Color.rgb(23, 29, 36);
-    private final int accent = Color.rgb(67, 220, 160);
-    private final int muted = Color.rgb(151, 164, 176);
+    private android.content.SharedPreferences prefs;
+    private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + .5f); }
 
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-        audio = (AudioManager) getSystemService(AUDIO_SERVICE);
-        getWindow().setStatusBarColor(bg);
-        getWindow().setNavigationBarColor(bg);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b);
+        prefs = getSharedPreferences("volux", MODE_PRIVATE);
+        getWindow().setStatusBarColor(Color.rgb(12,14,18));
+        getWindow().setNavigationBarColor(Color.rgb(12,14,18));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(22), dp(28), dp(22), dp(28));
-        root.setBackgroundColor(bg);
-        scroll.addView(root);
+        root.setPadding(dp(22),dp(30),dp(22),dp(24));
+        root.setBackgroundColor(Color.rgb(12,14,18));
 
-        TextView brand = new TextView(this);
-        brand.setText("VOLUX"); brand.setTextColor(accent); brand.setTextSize(30);
-        brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD); root.addView(brand);
-        TextView subtitle = new TextView(this);
-        subtitle.setText("Kontrol volume, tanpa tombol fisik."); subtitle.setTextColor(muted);
-        subtitle.setTextSize(14); subtitle.setPadding(0, dp(4), 0, dp(22)); root.addView(subtitle);
+        TextView logo = new TextView(this);
+        logo.setText("VOLUX"); logo.setTextColor(Color.WHITE); logo.setTextSize(30);
+        logo.setTypeface(null,1); root.addView(logo);
+        TextView sub = new TextView(this);
+        sub.setText("Kontrol layar dan suara dalam satu sentuhan.");
+        sub.setTextColor(0xff9ca6b4); sub.setTextSize(13);
+        sub.setPadding(0,dp(4),0,dp(24)); root.addView(sub);
 
-        addFloatingCard(root);
-        addMasterCard(root);
-        addSlider(root, "Media", AudioManager.STREAM_MUSIC, "Musik, video, dan game");
-        addSlider(root, "Nada dering", AudioManager.STREAM_RING, "Panggilan masuk");
-        addSlider(root, "Notifikasi", AudioManager.STREAM_NOTIFICATION, "Suara pemberitahuan");
-        addSlider(root, "Alarm", AudioManager.STREAM_ALARM, "Alarm dan pengingat");
-        addSlider(root, "Sistem", AudioManager.STREAM_SYSTEM, "Suara sistem perangkat");
+        TextView section = heading("TOMBOL MELAYANG"); root.addView(section);
+        TextView info = body("Tombol kecil transparan. Geser ke posisi mana pun dan posisinya akan tetap di sana.");
+        root.addView(info);
 
-        TextView note = new TextView(this);
-        note.setText("Tombol melayang bisa digunakan di atas aplikasi lain. Aktifkan izin tampil di atas aplikasi saat diminta.");
-        note.setTextColor(muted); note.setTextSize(12); note.setPadding(2, dp(18), 2, dp(8)); root.addView(note);
-        setContentView(scroll);
-    }
-
-    private void addFloatingCard(LinearLayout root) {
-        LinearLayout card = card(root);
-        TextView title = new TextView(this);
-        title.setText("FLOATING CONTROL"); title.setTextColor(Color.WHITE);
-        title.setTextSize(16); title.setTypeface(null, Typeface.BOLD); card.addView(title);
-        TextView desc = new TextView(this);
-        desc.setText("Akses kontrol volume dari layar mana pun tanpa membuka VOLUX.");
-        desc.setTextColor(muted); desc.setTextSize(12); desc.setPadding(0, dp(6), 0, dp(14)); card.addView(desc);
-        Button enable = new Button(this);
-        enable.setText("AKTIFKAN TOMBOL MELAYANG");
-        enable.setTextColor(Color.WHITE);
-        enable.setAllCaps(false);
-        enable.setBackground(round(Color.rgb(40, 91, 111), 14));
-        card.addView(enable, new LinearLayout.LayoutParams(-1, dp(48)));
-        enable.setOnClickListener(v -> enableFloating());
-        Button disable = new Button(this);
-        disable.setText("Matikan tombol melayang");
-        disable.setTextColor(muted); disable.setAllCaps(false);
-        disable.setBackground(round(Color.rgb(35, 39, 48), 14));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(44));
-        p.topMargin = dp(8); card.addView(disable, p);
-        disable.setOnClickListener(v -> {
-            stopService(new Intent(this, FloatingVolumeService.class));
-            Toast.makeText(this, "Tombol melayang dimatikan", Toast.LENGTH_SHORT).show();
+        addSettingLabel(root,"Transparansi tombol");
+        SeekBar opacity = new SeekBar(this);
+        opacity.setMax(100); opacity.setProgress(prefs.getInt("opacity",18));
+        root.addView(opacity);
+        TextView opVal = body(opacity.getProgress()+"%");
+        root.addView(opVal);
+        opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int v,boolean u){ opVal.setText(v+"%"); prefs.edit().putInt("opacity",v).apply(); }
+            public void onStartTrackingTouch(SeekBar s){}
+            public void onStopTrackingTouch(SeekBar s){ notifyService(); }
         });
-    }
 
-    private void enableFloating() {
-        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(this)) {
-            Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + getPackageName()));
-            startActivity(intent);
-            Toast.makeText(this, "Izinkan VOLUX tampil di atas aplikasi lain, lalu kembali ke VOLUX dan tekan Aktifkan.", Toast.LENGTH_LONG).show();
-            return;
-        }
-        Intent service = new Intent(this, FloatingVolumeService.class);
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
-        else startService(service);
-        Toast.makeText(this, "Tombol VOLUX aktif", Toast.LENGTH_SHORT).show();
-    }
-
-    private void addMasterCard(LinearLayout root) {
-        LinearLayout card = card(root);
-        TextView title = new TextView(this); title.setText("AKSES CEPAT"); title.setTextColor(muted); title.setTextSize(11); title.setTypeface(null, Typeface.BOLD); card.addView(title);
-        LinearLayout row = new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER); row.setPadding(0, dp(14), 0, 0); card.addView(row);
-        addAction(row, "BISUKAN", () -> { for (int stream : streams()) audio.setStreamVolume(stream, 0, 0); recreate(); Toast.makeText(this, "Semua volume dibisukan", Toast.LENGTH_SHORT).show(); });
-        addAction(row, "VOLUME +", () -> { for (int stream : streams()) { int max=audio.getStreamMaxVolume(stream); audio.setStreamVolume(stream, Math.min(max, audio.getStreamVolume(stream)+1), 0); } recreate(); });
-        addAction(row, "VOLUME −", () -> { for (int stream : streams()) audio.setStreamVolume(stream, Math.max(0, audio.getStreamVolume(stream)-1), 0); recreate(); });
-    }
-
-    private int[] streams() { return new int[]{AudioManager.STREAM_MUSIC, AudioManager.STREAM_RING, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_ALARM, AudioManager.STREAM_SYSTEM}; }
-
-    private void addAction(LinearLayout row, String label, Runnable action) {
-        TextView b = new TextView(this); b.setText(label); b.setTextColor(accent); b.setTextSize(10); b.setTypeface(null, Typeface.BOLD); b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(8), dp(13), dp(8), dp(13)); b.setBackground(round(Color.rgb(33, 48, 47), 12));
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); p.setMargins(dp(3), 0, dp(3), 0); row.addView(b, p); b.setOnClickListener(v -> action.run());
-    }
-
-    private void addSlider(LinearLayout root, String name, int stream, String description) {
-        LinearLayout card = card(root);
-        LinearLayout top = new LinearLayout(this); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL); card.addView(top);
-        TextView title = new TextView(this); title.setText(name); title.setTextColor(Color.WHITE); title.setTextSize(16); title.setTypeface(null, Typeface.BOLD); top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView value = new TextView(this); value.setTextColor(accent); value.setTextSize(14); value.setTypeface(null, Typeface.BOLD); top.addView(value);
-        TextView desc = new TextView(this); desc.setText(description); desc.setTextColor(muted); desc.setTextSize(12); desc.setPadding(0, dp(4), 0, dp(8)); card.addView(desc);
-        SeekBar bar = new SeekBar(this); int max = audio.getStreamMaxVolume(stream); bar.setMax(max); bar.setProgress(audio.getStreamVolume(stream)); bar.setProgressTintList(android.content.res.ColorStateList.valueOf(accent)); bar.setThumbTintList(android.content.res.ColorStateList.valueOf(accent)); card.addView(bar);
-        value.setText(percent(bar.getProgress(), max));
-        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) { value.setText(percent(progress, max)); if (fromUser) audio.setStreamVolume(stream, progress, 0); }
-            public void onStartTrackingTouch(SeekBar seekBar) {}
-            public void onStopTrackingTouch(SeekBar seekBar) {}
+        addSettingLabel(root,"Ukuran tombol");
+        SeekBar size = new SeekBar(this); size.setMax(40); size.setProgress(prefs.getInt("size",8));
+        root.addView(size);
+        TextView sizeVal = body((40+size.getProgress())+" dp"); root.addView(sizeVal);
+        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int v,boolean u){ sizeVal.setText((40+v)+" dp"); prefs.edit().putInt("size",v).apply(); }
+            public void onStartTrackingTouch(SeekBar s){}
+            public void onStopTrackingTouch(SeekBar s){ notifyService(); }
         });
-    }
 
-    private String percent(int value, int max) { return (max == 0 ? 0 : Math.round(value * 100f / max)) + "%"; }
-    private LinearLayout card(LinearLayout root) { LinearLayout c = new LinearLayout(this); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(dp(16), dp(15), dp(16), dp(14)); c.setBackground(round(panel, 18)); c.setElevation(dp(5)); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2); p.setMargins(0, 0, 0, dp(12)); root.addView(c, p); return c; }
-    private GradientDrawable round(int color, int radius) { GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); return d; }
-    private int dp(float v) { return (int)(v * getResources().getDisplayMetrics().density + 0.5f); }
+        TextView brightness = heading("IZIN KECERAHAN"); LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,-2); bp.topMargin=dp(24); root.addView(brightness,bp);
+        root.addView(body("Agar slider kiri bisa mengatur kecerahan layar, izinkan VOLUX mengubah pengaturan sistem."));
+        Button permission = button("IZINKAN PENGATURAN KECERAHAN");
+        root.addView(permission); permission.setOnClickListener(v->{
+            if(Build.VERSION.SDK_INT>=23 && !Settings.System.canWrite(this)){
+                startActivity(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:"+getPackageName())));
+            } else Toast.makeText(this,"Izin kecerahan sudah aktif",Toast.LENGTH_SHORT).show();
+        });
+
+        TextView floating = heading("KONTROL MELAYANG"); LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2); fp.topMargin=dp(24); root.addView(floating,fp);
+        Button start=button("AKTIFKAN VOLUX"); root.addView(start); start.setOnClickListener(v->{
+            if(Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(this)){
+                startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));
+                Toast.makeText(this,"Izinkan tampil di atas aplikasi, lalu tekan Aktifkan lagi.",Toast.LENGTH_LONG).show(); return;
+            }
+            Intent i=new Intent(this,FloatingVolumeService.class);
+            if(Build.VERSION.SDK_INT>=26) startForegroundService(i); else startService(i);
+        });
+        Button stop=button("MATIKAN VOLUX"); LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(48)); sp.topMargin=dp(8); root.addView(stop,sp);
+        stop.setOnClickListener(v->stopService(new Intent(this,FloatingVolumeService.class)));
+
+        ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.addView(root); setContentView(scroll);
+    }
+    private void notifyService(){ if(Settings.canDrawOverlays(this)){ Intent i=new Intent(this,FloatingVolumeService.class); if(Build.VERSION.SDK_INT>=26) startForegroundService(i); else startService(i); } }
+    private TextView heading(String s){ TextView t=new TextView(this); t.setText(s); t.setTextColor(0xffaeb8c6); t.setTextSize(11); t.setTypeface(null,1); t.setPadding(0,dp(8),0,dp(5)); return t; }
+    private TextView body(String s){ TextView t=new TextView(this); t.setText(s); t.setTextColor(0xff8f9aa9); t.setTextSize(12); t.setPadding(0,0,0,dp(10)); return t; }
+    private void addSettingLabel(LinearLayout r,String s){ TextView t=heading(s); LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.topMargin=dp(12); r.addView(t,p); }
+    private Button button(String s){ Button b=new Button(this); b.setText(s); b.setTextColor(Color.WHITE); b.setAllCaps(false); b.setBackground(round(0xff26313d,14)); LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(48)); p.topMargin=dp(10); b.setLayoutParams(p); return b; }
+    private GradientDrawable round(int c,int r){ GradientDrawable d=new GradientDrawable(); d.setColor(c); d.setCornerRadius(dp(r)); return d; }
 }

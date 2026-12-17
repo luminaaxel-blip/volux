@@ -8,7 +8,8 @@ final class RepostKeywords {
     private RepostKeywords() {}
     // Hanya label pembatalan yang spesifik; jangan tambahkan label umum seperti "Repost".
     static final List<String> CANCEL_LABELS = Arrays.asList(
-        "batalkan repost", "batalkan posting ulang", "hapus repost",
+        "batalkan repost", "batalkan posting ulang", "batalkan postingan ulang",
+        "hapus repost", "hapus postingan ulang",
         "remove repost", "undo repost", "un-repost", "取消转发"
     );
 

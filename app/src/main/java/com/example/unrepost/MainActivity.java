@@ -95,7 +95,11 @@ public class MainActivity extends Activity {
         receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) { refresh(); }
         };
-        registerReceiver(receiver, new IntentFilter("com.example.unrepost.UPDATE"));
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(receiver, new IntentFilter("com.example.unrepost.UPDATE"), Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(receiver, new IntentFilter("com.example.unrepost.UPDATE"));
+        }
         refresh();
     }
 

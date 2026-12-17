@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">UnRepost</string>
+    <string name="accessibility_description">Mencari label pembatalan repost yang cocok persis di TikTok saat pengguna mengaktifkan proses.</string>
+</resources>
